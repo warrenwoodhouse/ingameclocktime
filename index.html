@@ -60,7 +60,7 @@
       font-size: 1.1rem;
     }
 
-    input:focus-visible, button:focus-visible { outline: 3px solid #72d6bd; outline-offset: 3px; }
+    input:focus-visible { outline: 3px solid #72d6bd; outline-offset: 3px; }
     .hint { margin: .45rem 0 0; color: #9eafc4; font-size: .8rem; font-weight: 400; }
 
     .result {
@@ -90,13 +90,22 @@
   <main>
     <p class="eyebrow">Time conversion</p>
     <h1>In-Game Time Converter</h1>
-    <p class="intro">Find the real-world duration that matches an amount of in-game time. Enter the game-day length and how many real seconds pass for each in-game minute.</p>
+    <p class="intro">Enter the amount of in-game time as hours, minutes, and seconds, plus how many real seconds pass for each in-game minute.</p>
 
-    <form id="converter" class="inputs" autocomplete="off">
+    <form id="converter" class="inputs" autocomplete="off" novalidate>
       <label for="game-hours">
         In-game hours
         <input id="game-hours" name="game-hours" type="number" min="0" step="any" value="24" inputmode="decimal" required>
-        <span class="hint">How much in-game time do you want to convert?</span>
+      </label>
+      <label for="game-minutes-input">
+        In-game minutes
+        <input id="game-minutes-input" name="game-minutes" type="number" min="0" max="59" step="any" value="0" inputmode="decimal" required>
+        <span class="hint">Enter 0–59 minutes.</span>
+      </label>
+      <label for="game-seconds">
+        In-game seconds
+        <input id="game-seconds" name="game-seconds" type="number" min="0" max="59" step="any" value="0" inputmode="decimal" required>
+        <span class="hint">Enter 0–59 seconds.</span>
       </label>
       <label for="seconds-per-minute">
         Real seconds per in-game minute
@@ -116,14 +125,17 @@
       </dl>
     </section>
     <p class="error" id="error" role="alert"></p>
-    <p class="formula">Calculation: in-game hours × 60 = in-game minutes; in-game minutes × real seconds per in-game minute = real-world seconds. The duration is shown as HH:MM:SS (and grows beyond 24 hours when needed).</p>
+    <p class="formula">Calculation: (in-game hours × 60 + in-game minutes + in-game seconds ÷ 60) × real seconds per in-game minute = real-world seconds. The duration is shown as HH:MM:SS and includes fractional seconds when needed.</p>
   </main>
 
   <script>
     const hoursInput = document.querySelector("#game-hours");
+    const minutesInput = document.querySelector("#game-minutes-input");
+    const secondsInput = document.querySelector("#game-seconds");
     const rateInput = document.querySelector("#seconds-per-minute");
     const error = document.querySelector("#error");
     const numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
+    const resultIds = ["#game-minutes", "#real-seconds", "#real-minutes", "#real-hours"];
 
     function formatDuration(totalMilliseconds) {
       const wholeSeconds = Math.floor(totalMilliseconds / 1000);
@@ -136,20 +148,28 @@
       return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}${fraction}`;
     }
 
-    function update() {
-      const gameHours = Number(hoursInput.value);
-      const secondsPerGameMinute = Number(rateInput.value);
+    function clearResults() {
+      document.querySelector("#duration").textContent = "—";
+      resultIds.forEach((id) => { document.querySelector(id).textContent = "—"; });
+    }
 
-      if (!hoursInput.value || !rateInput.value || !Number.isFinite(gameHours) || !Number.isFinite(secondsPerGameMinute) || gameHours < 0 || secondsPerGameMinute < 0) {
-        error.textContent = "Enter valid, non-negative numbers in both fields.";
+    function update() {
+      const inputs = [hoursInput, minutesInput, secondsInput, rateInput];
+      const values = inputs.map((input) => input.value === "" ? NaN : Number(input.value));
+      const [gameHours, gameMinutesPart, gameSeconds, secondsPerGameMinute] = values;
+
+      if (values.some((value) => !Number.isFinite(value) || value < 0) || gameMinutesPart >= 60 || gameSeconds >= 60) {
+        error.textContent = "Enter valid, non-negative values. In-game minutes and seconds must be less than 60.";
+        clearResults();
         return;
       }
 
-      const gameMinutes = gameHours * 60;
+      const gameMinutes = gameHours * 60 + gameMinutesPart + gameSeconds / 60;
       const exactRealSeconds = gameMinutes * secondsPerGameMinute;
       const totalMilliseconds = Math.round(exactRealSeconds * 1000);
-      if (!Number.isSafeInteger(totalMilliseconds)) {
+      if (!Number.isFinite(gameMinutes) || !Number.isFinite(exactRealSeconds) || !Number.isSafeInteger(totalMilliseconds)) {
         error.textContent = "That value is too large to calculate reliably. Enter a smaller amount.";
+        clearResults();
         return;
       }
 
